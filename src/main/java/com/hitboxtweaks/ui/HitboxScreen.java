@@ -25,8 +25,8 @@ public class HitboxScreen extends Screen {
 
     private static final String GITHUB_URL = "https://github.com/mushraisin";
     private static final String TELEGRAM_URL = "https://t.me/mushbarry";
-    private static final Identifier GITHUB_ICON = Identifier.of("hitboxtweaks", "textures/gui/github.png");
-    private static final Identifier TELEGRAM_ICON = Identifier.of("hitboxtweaks", "textures/gui/telegram.png");
+    private static final Identifier GITHUB_ICON = new Identifier("hitboxtweaks", "textures/gui/github.png");
+    private static final Identifier TELEGRAM_ICON = new Identifier("hitboxtweaks", "textures/gui/telegram.png");
 
     private final Screen parent;
 
@@ -174,7 +174,8 @@ public class HitboxScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         updateAnimations();
-        super.render(ctx, mouseX, mouseY, delta);
+        drawPanel(ctx);                            // фон і панель
+        super.render(ctx, mouseX, mouseY, delta);  // віджети
         renderPreview(ctx, mouseX, mouseY);
     }
 
@@ -206,8 +207,7 @@ public class HitboxScreen extends Screen {
         if (widget != null) widget.setY(baseY + animOffset);
     }
 
-    @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    private void drawPanel(DrawContext ctx) {
         float eased = Theme.easeOutCubic(openAnim);
         ctx.fill(0, 0, this.width, this.height, Theme.withAlpha(0xB4000000, eased));
 
@@ -285,8 +285,8 @@ public class HitboxScreen extends Screen {
 
         if (player != null) {
             ctx.enableScissor(previewX + 1, py + 1, previewX + previewW - 1, py + previewH - 1);
-            InventoryScreen.drawEntity(ctx, previewX + 2, py + 2, previewX + previewW - 2, py + previewH - 2,
-                    size, 0.0625f, mouseX, mouseY, player);
+            InventoryScreen.drawEntity(ctx, cx, feetY, size,
+                    (float) cx - mouseX, (float) feetY - modelH * 0.7f - mouseY, player);
             ctx.disableScissor();
         } else {
             ctx.drawCenteredTextWithShadow(this.textRenderer,

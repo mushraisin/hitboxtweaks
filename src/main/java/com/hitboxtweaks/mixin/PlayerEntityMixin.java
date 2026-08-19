@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(PlayerEntity.class)
 public abstract class PlayerEntityMixin {
 
-    @Inject(method = "getBaseDimensions", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "getDimensions", at = @At("RETURN"), cancellable = true)
     private void hitboxtweaks$scaleDimensions(EntityPose pose, CallbackInfoReturnable<EntityDimensions> cir) {
         HitboxConfig cfg = HitboxConfig.get();
         if (!cfg.isActive()) {

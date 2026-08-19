@@ -54,7 +54,7 @@ public class ModSlider extends SliderWidget {
     }
 
     @Override
-    public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    public void renderButton(DrawContext ctx, int mouseX, int mouseY, float delta) {
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - lastFrame) / 1_000_000_000.0f);
         lastFrame = now;
