@@ -50,8 +50,6 @@ public class HitboxClient implements ClientModInitializer {
                 "key.categories.hitboxtweaks"
         ));
 
-        HitboxCommands.register();
-
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (killed || openMenuKey == null) {
                 return;
@@ -66,7 +64,7 @@ public class HitboxClient implements ClientModInitializer {
 
     /**
      * Вимикає мод повністю до перезапуску клієнта:
-     * ефект на хітбокси, меню, бінд в «Управлінні» та команди /hitbox.
+     * ефект на хітбокси, меню та бінд в «Управлінні».
      */
     public static void killUntilRestart() {
         if (killed) return;
