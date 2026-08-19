@@ -6,14 +6,19 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.List;
+
 /**
- * Меню налаштувань з живим превью хітбокса.
+ * Меню налаштувань: превью хітбокса, слайдери, список винятків і кнопка повного вимкнення.
  * Розкладка обчислюється від розміру вікна, тож тримається на будь-якому масштабі GUI.
  */
 public class HitboxScreen extends Screen {
@@ -22,6 +27,13 @@ public class HitboxScreen extends Screen {
     private static final int HEADER_H = 38;
     private static final int ROW_H = 20;
     private static final int ICON_H = 20;
+    private static final int LIST_ROW_H = 20;
+
+    /** Ванільний гравець: 0.6 × 1.8 блока. drawEntity малює один блок як `size` пікселів. */
+    private static final float BLOCK_W = HitboxConfig.BASE_WIDTH;
+    private static final float BLOCK_H = HitboxConfig.BASE_HEIGHT;
+    /** Наскільки нижче центру переданого прямокутника опиняються ноги моделі. */
+    private static final float FEET_OFFSET = BLOCK_H / 2.0f + 0.0625f;
 
     private static final String GITHUB_URL = "https://github.com/mushraisin";
     private static final String TELEGRAM_URL = "https://t.me/mushbarry";
@@ -34,33 +46,30 @@ public class HitboxScreen extends Screen {
     private ToggleWidget teamToggle;
     private ModSlider widthSlider;
     private ModSlider heightSlider;
+    private TextFieldWidget ignoreField;
+    private ModButton ignoreAddBtn;
     private ModButton resetBtn;
-    private ModButton stealthBtn;
+    private ModButton killBtn;
     private ModButton doneBtn;
     private IconButton githubBtn;
     private IconButton telegramBtn;
 
     // розкладка
-    private int panelX;
-    private int panelY;
-    private int panelW;
-    private int panelH;
-    private int previewX;
-    private int previewY;
-    private int previewW;
-    private int previewH;
-    private int sliderY1;
-    private int sliderY2;
-    private int resultY;
-    private int teamY;
-    private int actionsY;
-    private int doneY;
-    private int creditY;
+    private int panelX, panelY, panelW, panelH;
+    private int previewX, previewY, previewW, previewH;
+    private int sliderY1, sliderY2, resultY, teamY;
+    private int ignoreLabelY, ignoreInputY, listTop, listBottom;
+    private int actionsY, doneY, creditY;
+    private int ignoreAddW;
 
-    // анімації
+    // анімації та стан списку
     private float openAnim;
     private float shownWidth = 1.0f;
     private float shownHeight = 1.0f;
+    private float scroll, scrollTarget;
+    private float[] rowHover = new float[0];
+    private int hoveredRow = -1;
+    private boolean hoveredRemove;
     private float time;
     private long lastFrameNanos = System.nanoTime();
     private int animOffset;
@@ -77,7 +86,7 @@ public class HitboxScreen extends Screen {
         HitboxConfig cfg = HitboxConfig.get();
 
         panelW = MathHelper.clamp(this.width - 40, 260, 400);
-        panelH = MathHelper.clamp(this.height - 40, 220, 348);
+        panelH = MathHelper.clamp(this.height - 40, 220, 388);
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
@@ -89,28 +98,34 @@ public class HitboxScreen extends Screen {
         actionsY = doneY - 6 - ROW_H;
 
         int contentTop = panelY + HEADER_H + 10;
+        previewW = MathHelper.clamp(contentW * 38 / 100, 84, 140);
         previewX = contentX;
-        previewW = MathHelper.clamp(contentW * 40 / 100, 90, 150);
         previewY = contentTop;
-        previewH = Math.max(60, actionsY - 10 - contentTop);
 
         int rightX = contentX + previewW + 10;
         int rightW = contentW - previewW - 10;
 
-        sliderY1 = contentTop + 2;
+        sliderY1 = contentTop;
         sliderY2 = sliderY1 + ROW_H + 6;
-        resultY = sliderY2 + ROW_H + 9;
+        resultY = sliderY2 + ROW_H + 8;
         teamY = resultY + 14;
+        int topBottom = teamY + 18;
+        previewH = Math.max(64, topBottom - contentTop);
+
+        ignoreLabelY = topBottom + 8;
+        ignoreInputY = ignoreLabelY + 11;
+        listTop = ignoreInputY + ROW_H + 4;
+        listBottom = Math.max(listTop + LIST_ROW_H, actionsY - 8);
 
         shownWidth = cfg.widthScale;
         shownHeight = cfg.heightScale;
+        rowHover = new float[cfg.ignoredPlayers.size()];
 
         enabledToggle = new ToggleWidget(panelX + panelW - PAD - 38, panelY + 11, 38, 16,
                 Text.translatable("screen.hitboxtweaks.toggle"), () -> HitboxConfig.get().enabled,
                 b -> {
                     cfg.enabled = !cfg.enabled;
                     cfg.save();
-                    HitboxClient.refreshHitboxes();
                 });
         addDrawableChild(enabledToggle);
 
@@ -118,7 +133,6 @@ public class HitboxScreen extends Screen {
                 HitboxConfig.MIN_SCALE, HitboxConfig.MAX_WIDTH_SCALE, cfg.widthScale, v -> {
             cfg.widthScale = v;
             cfg.save();
-            HitboxClient.refreshHitboxes();
         });
         addDrawableChild(widthSlider);
 
@@ -126,7 +140,6 @@ public class HitboxScreen extends Screen {
                 HitboxConfig.MIN_SCALE, HitboxConfig.MAX_HEIGHT_SCALE, cfg.heightScale, v -> {
             cfg.heightScale = v;
             cfg.save();
-            HitboxClient.refreshHitboxes();
         });
         addDrawableChild(heightSlider);
 
@@ -135,9 +148,22 @@ public class HitboxScreen extends Screen {
                 b -> {
                     cfg.ignoreTeammates = !cfg.ignoreTeammates;
                     cfg.save();
-                    HitboxClient.refreshHitboxes();
                 });
         addDrawableChild(teamToggle);
+
+        ignoreAddW = MathHelper.clamp(
+                this.textRenderer.getWidth(Text.translatable("screen.hitboxtweaks.add")) + 18, 44, 74);
+        ignoreField = new TextFieldWidget(this.textRenderer, contentX + 5, ignoreInputY + 6,
+                contentW - ignoreAddW - 8 - 10, 12, Text.translatable("screen.hitboxtweaks.ignore_nick"));
+        ignoreField.setMaxLength(32);
+        ignoreField.setDrawsBackground(false);
+        ignoreField.setPlaceholder(Text.translatable("screen.hitboxtweaks.ignore_hint")
+                .copy().styled(s -> s.withColor(Theme.TEXT_DIM & 0xFFFFFF)));
+        addDrawableChild(ignoreField);
+
+        ignoreAddBtn = new ModButton(contentX + contentW - ignoreAddW, ignoreInputY, ignoreAddW, ROW_H,
+                Text.translatable("screen.hitboxtweaks.add"), true, b -> addIgnored());
+        addDrawableChild(ignoreAddBtn);
 
         int resetW = Math.max(70, contentW * 34 / 100);
         resetBtn = new ModButton(contentX, actionsY, resetW, ROW_H,
@@ -145,16 +171,15 @@ public class HitboxScreen extends Screen {
             cfg.reset();
             widthSlider.setFloatValue(cfg.widthScale);
             heightSlider.setFloatValue(cfg.heightScale);
-            HitboxClient.refreshHitboxes();
         });
         addDrawableChild(resetBtn);
 
-        stealthBtn = new ModButton(contentX + resetW + 8, actionsY, contentW - resetW - 8, ROW_H,
-                Text.translatable("screen.hitboxtweaks.stealth"), false, b -> {
-            HitboxClient.enableStealth();
+        killBtn = new ModButton(contentX + resetW + 8, actionsY, contentW - resetW - 8, ROW_H,
+                Text.translatable("screen.hitboxtweaks.kill"), false, b -> {
+            HitboxClient.killUntilRestart();
             close();
         });
-        addDrawableChild(stealthBtn);
+        addDrawableChild(killBtn);
 
         doneBtn = new ModButton(contentX, doneY, contentW, ROW_H + 2,
                 Text.translatable("gui.done"), false, b -> close());
@@ -167,18 +192,36 @@ public class HitboxScreen extends Screen {
         githubBtn = new IconButton(iconRight - ICON_H - 4, creditY, GITHUB_ICON, GITHUB_URL,
                 Text.literal("github.com/mushraisin"), this);
         addDrawableChild(githubBtn);
+
+        clampScroll();
+    }
+
+    private void addIgnored() {
+        HitboxConfig cfg = HitboxConfig.get();
+        if (cfg.addIgnored(ignoreField.getText())) {
+            ignoreField.setText("");
+            rowHover = new float[cfg.ignoredPlayers.size()];
+            scrollTarget = maxScroll();
+        }
+    }
+
+    private void click() {
+        if (this.client != null) {
+            this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+        }
     }
 
     // -------------------------------------------------------------- рендер
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        updateAnimations();
+        updateAnimations(mouseX, mouseY);
         super.render(ctx, mouseX, mouseY, delta);
         renderPreview(ctx, mouseX, mouseY);
+        renderIgnoreList(ctx);
     }
 
-    private void updateAnimations() {
+    private void updateAnimations(int mouseX, int mouseY) {
         long now = System.nanoTime();
         float dt = Math.min(0.1f, (now - lastFrameNanos) / 1_000_000_000.0f);
         lastFrameNanos = now;
@@ -190,13 +233,35 @@ public class HitboxScreen extends Screen {
         HitboxConfig cfg = HitboxConfig.get();
         shownWidth = Theme.approach(shownWidth, cfg.widthScale, 14.0f, dt);
         shownHeight = Theme.approach(shownHeight, cfg.heightScale, 14.0f, dt);
+        scroll = Theme.approach(scroll, scrollTarget, 18.0f, dt);
+
+        if (rowHover.length != cfg.ignoredPlayers.size()) {
+            rowHover = new float[cfg.ignoredPlayers.size()];
+        }
+
+        hoveredRow = -1;
+        hoveredRemove = false;
+        int listT = listTop + animOffset;
+        int listB = listBottom + animOffset;
+        if (mouseY >= listT && mouseY < listB && mouseX >= panelX + PAD && mouseX <= panelX + panelW - PAD) {
+            int index = (int) ((mouseY - listT + scroll) / LIST_ROW_H);
+            if (index >= 0 && index < cfg.ignoredPlayers.size()) {
+                hoveredRow = index;
+                hoveredRemove = mouseX >= removeX() && mouseX <= removeX() + 16;
+            }
+        }
+        for (int i = 0; i < rowHover.length; i++) {
+            rowHover[i] = Theme.approach(rowHover[i], i == hoveredRow ? 1.0f : 0.0f, 15.0f, dt);
+        }
 
         offset(enabledToggle, panelY + 11);
         offset(widthSlider, sliderY1);
         offset(heightSlider, sliderY2);
         offset(teamToggle, teamY);
+        offset(ignoreField, ignoreInputY + 6);
+        offset(ignoreAddBtn, ignoreInputY);
         offset(resetBtn, actionsY);
-        offset(stealthBtn, actionsY);
+        offset(killBtn, actionsY);
         offset(doneBtn, doneY);
         offset(githubBtn, creditY);
         offset(telegramBtn, creditY);
@@ -204,6 +269,10 @@ public class HitboxScreen extends Screen {
 
     private void offset(ClickableWidget widget, int baseY) {
         if (widget != null) widget.setY(baseY + animOffset);
+    }
+
+    private int removeX() {
+        return panelX + panelW - PAD - 20 - (maxScroll() > 0 ? 7 : 0);
     }
 
     @Override
@@ -226,7 +295,8 @@ public class HitboxScreen extends Screen {
         ctx.fill(contentX, py + HEADER_H - 1, px + panelW - PAD, py + HEADER_H, Theme.withAlpha(Theme.DIVIDER, eased));
 
         int titleW = this.textRenderer.getWidth(this.title);
-        ctx.fill(contentX, py + 26, contentX + Math.round(titleW * eased), py + 27, Theme.withAlpha(Theme.ACCENT, eased));
+        ctx.fill(contentX, py + 26, contentX + Math.round(titleW * eased), py + 27,
+                Theme.withAlpha(Theme.ACCENT, eased));
         ctx.drawTextWithShadow(this.textRenderer, this.title, contentX, py + 14, Theme.withAlpha(Theme.TEXT, eased));
 
         Text status = Text.translatable(cfg.enabled ? "screen.hitboxtweaks.on" : "screen.hitboxtweaks.off");
@@ -236,25 +306,30 @@ public class HitboxScreen extends Screen {
                     Theme.withAlpha(cfg.enabled ? Theme.GREEN : Theme.OFFLINE, eased));
         }
 
-        // рамка превью
         Theme.panel(ctx, previewX, py + (previewY - panelY), previewW, previewH, 5,
                 Theme.withAlpha(0xFF0C0C11, eased), Theme.withAlpha(Theme.FIELD_BORDER, eased));
 
-        // підсумкові розміри
-        Text result = Text.translatable("screen.hitboxtweaks.result",
-                String.format("%.2f", HitboxConfig.BASE_WIDTH * shownWidth),
-                String.format("%.2f", HitboxConfig.BASE_HEIGHT * shownHeight));
         int rightX = contentX + previewW + 10;
+        int rightW = contentW - previewW - 10;
+
+        Text result = Text.translatable("screen.hitboxtweaks.result",
+                String.format("%.2f", BLOCK_W * shownWidth), String.format("%.2f", BLOCK_H * shownHeight));
         ctx.drawTextWithShadow(this.textRenderer, result, rightX, py + (resultY - panelY),
                 Theme.withAlpha(Theme.ACCENT, eased));
 
-        // підпис перемикача союзників
         Text team = Text.translatable("screen.hitboxtweaks.teammates");
-        int teamMax = contentW - previewW - 10 - 44;
-        ctx.drawTextWithShadow(this.textRenderer, this.textRenderer.trimToWidth(team.getString(), teamMax),
+        ctx.drawTextWithShadow(this.textRenderer,
+                this.textRenderer.trimToWidth(team.getString(), rightW - 44),
                 rightX, py + (teamY - panelY) + 4, Theme.withAlpha(Theme.TEXT_DIM, eased));
 
-        // підпис автора
+        Text ignoreTitle = Text.translatable("screen.hitboxtweaks.ignore_title", cfg.ignoredPlayers.size());
+        ctx.drawTextWithShadow(this.textRenderer, ignoreTitle, contentX, py + (ignoreLabelY - panelY),
+                Theme.withAlpha(Theme.TEXT_DIM, eased));
+        Theme.panel(ctx, contentX, py + (ignoreInputY - panelY), contentW - ignoreAddW - 8, ROW_H, 4,
+                Theme.withAlpha(Theme.FIELD, eased),
+                Theme.withAlpha(ignoreField != null && ignoreField.isFocused()
+                        ? Theme.ACCENT_SOFT : Theme.FIELD_BORDER, eased));
+
         int creditRowY = py + (creditY - panelY);
         ctx.fill(contentX, creditRowY - 6, px + panelW - PAD, creditRowY - 5, Theme.withAlpha(Theme.DIVIDER, eased));
         Text by = Text.translatable("screen.hitboxtweaks.credits");
@@ -264,29 +339,32 @@ public class HitboxScreen extends Screen {
         }
     }
 
-    /** Модель гравця й дві рамки: ванільний хітбокс і поточний. */
+    /**
+     * Модель гравця з двома рамками: ванільний хітбокс і поточний.
+     * drawEntity малює один блок як `size` пікселів і центрує сутність у переданому
+     * прямокутнику — тому прямокутник зсуваємо так, щоб ноги стали рівно на низ рамки.
+     */
     private void renderPreview(DrawContext ctx, int mouseX, int mouseY) {
         float eased = Theme.easeOutCubic(openAnim);
         int py = previewY + animOffset;
         int cx = previewX + previewW / 2;
-        int bottom = py + previewH - 14;
-        int top = py + 12;
+        int areaTop = py + 4;
+        int areaBottom = py + previewH - 13;
+        int areaH = areaBottom - areaTop;
+
+        // масштаб такий, щоб поточна рамка завжди вміщалась у превью
+        float blocksTall = BLOCK_H * Math.max(1.0f, shownHeight) + 0.3f;
+        int size = Math.max(6, (int) (areaH / blocksTall));
+
+        float boxH = BLOCK_H * shownHeight * size;
+        float feetY = areaTop + (areaH + boxH) / 2.0f;
 
         AbstractClientPlayerEntity player = this.client == null ? null : this.client.player;
-
-        // масштаб моделі підбираємо так, щоб найбільший можливий хітбокс усе одно вліз
-        float usable = (bottom - top) / (HitboxConfig.MAX_HEIGHT_SCALE * 0.55f + 1.0f);
-        int size = Math.max(8, Math.round(usable / 1.9f * 1.9f));
-        size = Math.max(10, Math.min(size, (bottom - top) / 3));
-
-        float modelH = size * 1.9f;
-        float modelW = size * 0.62f;
-        int feetY = bottom;
-
         if (player != null) {
+            int shift = Math.round(feetY - FEET_OFFSET * size - (areaTop + areaBottom) / 2.0f);
             ctx.enableScissor(previewX + 1, py + 1, previewX + previewW - 1, py + previewH - 1);
-            InventoryScreen.drawEntity(ctx, previewX + 2, py + 2, previewX + previewW - 2, py + previewH - 2,
-                    size, 0.0625f, mouseX, mouseY, player);
+            InventoryScreen.drawEntity(ctx, previewX + 2, areaTop + shift, previewX + previewW - 2,
+                    areaBottom + shift, size, 0.0625f, mouseX, mouseY, player);
             ctx.disableScissor();
         } else {
             ctx.drawCenteredTextWithShadow(this.textRenderer,
@@ -294,36 +372,135 @@ public class HitboxScreen extends Screen {
                     Theme.withAlpha(Theme.TEXT_DIM, eased));
         }
 
-        // ванільний хітбокс — тьмяна рамка
-        drawBox(ctx, cx, feetY, Math.round(modelW), Math.round(modelH),
-                Theme.withAlpha(0x66FFFFFF, eased));
+        drawBox(ctx, cx, Math.round(feetY), Math.round(BLOCK_W * size), Math.round(BLOCK_H * size),
+                Theme.withAlpha(0x59FFFFFF, eased));
 
-        // поточний хітбокс — акцентна рамка, ледь пульсує
         float pulse = 0.75f + 0.25f * MathHelper.sin(time * 2.4f);
-        int w = Math.round(modelW * shownWidth);
-        int h = Math.round(modelH * shownHeight);
-        drawBox(ctx, cx, feetY, w, h, Theme.withAlpha(Theme.ACCENT, pulse * eased));
+        drawBox(ctx, cx, Math.round(feetY), Math.round(BLOCK_W * shownWidth * size), Math.round(boxH),
+                Theme.withAlpha(Theme.ACCENT, pulse * eased));
 
-        // множники під превью
-        Text scaleText = Text.literal(String.format("×%.2f  /  ×%.2f", shownWidth, shownHeight));
-        ctx.drawCenteredTextWithShadow(this.textRenderer, scaleText, cx, py + previewH - 11,
-                Theme.withAlpha(Theme.TEXT_DIM, eased));
+        ctx.drawCenteredTextWithShadow(this.textRenderer,
+                Text.literal(String.format("×%.2f  /  ×%.2f", shownWidth, shownHeight)),
+                cx, py + previewH - 10, Theme.withAlpha(Theme.TEXT_DIM, eased));
     }
 
-    /** Рамка в 1px, що росте вгору від "ніг". */
     private void drawBox(DrawContext ctx, int centerX, int feetY, int w, int h, int color) {
-        int x1 = centerX - w / 2;
-        int x2 = x1 + w;
-        int y1 = feetY - h;
+        int width = Math.max(2, w);
+        int height = Math.max(2, h);
+        int x1 = centerX - width / 2;
+        int x2 = x1 + width;
+        int y1 = feetY - height;
         ctx.fill(x1, y1, x2, y1 + 1, color);
         ctx.fill(x1, feetY - 1, x2, feetY, color);
         ctx.fill(x1, y1, x1 + 1, feetY, color);
         ctx.fill(x2 - 1, y1, x2, feetY, color);
     }
 
+    private void renderIgnoreList(DrawContext ctx) {
+        HitboxConfig cfg = HitboxConfig.get();
+        List<String> names = cfg.ignoredPlayers;
+        float eased = Theme.easeOutCubic(openAnim);
+
+        int listT = listTop + animOffset;
+        int listB = listBottom + animOffset;
+        int rowX = panelX + PAD;
+        int rowW = panelW - PAD * 2 - (maxScroll() > 0 ? 7 : 0);
+
+        if (names.isEmpty()) {
+            ctx.drawCenteredTextWithShadow(this.textRenderer,
+                    Text.translatable("screen.hitboxtweaks.ignore_empty"),
+                    panelX + panelW / 2, (listT + listB) / 2 - 4, Theme.withAlpha(0xFF63636E, eased));
+            return;
+        }
+
+        ctx.enableScissor(panelX + 1, listT, panelX + panelW - 1, listB);
+        for (int i = 0; i < names.size(); i++) {
+            int rowY = Math.round(listT - scroll + i * LIST_ROW_H);
+            if (rowY + LIST_ROW_H < listT || rowY > listB) continue;
+
+            float hover = i < rowHover.length ? rowHover[i] : 0.0f;
+            Theme.roundRect(ctx, rowX, rowY + 1, rowW, LIST_ROW_H - 3, 4,
+                    Theme.withAlpha(Theme.mix(Theme.ROW, Theme.ROW_HOVER, hover), eased));
+            if (hover > 0.01f) {
+                Theme.roundRect(ctx, rowX, rowY + 1, 2, LIST_ROW_H - 3, 1,
+                        Theme.withAlpha(Theme.ACCENT, hover * eased));
+            }
+
+            String shown = this.textRenderer.trimToWidth(names.get(i), Math.max(16, removeX() - rowX - 14));
+            ctx.drawTextWithShadow(this.textRenderer, shown, rowX + 8, rowY + 5,
+                    Theme.withAlpha(0xFFD5D5DE, eased));
+
+            boolean hoverX = i == hoveredRow && hoveredRemove;
+            Theme.roundRect(ctx, removeX(), rowY + 3, 16, LIST_ROW_H - 7, 3,
+                    Theme.withAlpha(hoverX ? 0x66F87171 : 0x00000000, eased));
+            ctx.drawCenteredTextWithShadow(this.textRenderer, Text.literal("✕"), removeX() + 8, rowY + 6,
+                    Theme.withAlpha(hoverX ? 0xFFFFFFFF : Theme.RED, eased));
+        }
+        ctx.disableScissor();
+
+        int max = maxScroll();
+        if (max > 0) {
+            int trackX = panelX + panelW - PAD - 4;
+            int trackH = listB - listT;
+            Theme.roundRect(ctx, trackX, listT, 3, trackH, 1, Theme.withAlpha(0x1AFFFFFF, eased));
+            int thumbH = MathHelper.clamp(
+                    Math.round(trackH * (float) trackH / (names.size() * LIST_ROW_H)), 14, trackH);
+            int thumbY = listT + Math.round((trackH - thumbH) * (scroll / max));
+            Theme.roundRect(ctx, trackX, thumbY, 3, thumbH, 1, Theme.withAlpha(Theme.ACCENT, 0.85f * eased));
+        }
+    }
+
+    // ---------------------------------------------------------------- ввід
+
+    private int maxScroll() {
+        int contentH = HitboxConfig.get().ignoredPlayers.size() * LIST_ROW_H;
+        return Math.max(0, contentH - (listBottom - listTop));
+    }
+
+    private void clampScroll() {
+        scrollTarget = MathHelper.clamp(scrollTarget, 0.0f, maxScroll());
+        scroll = MathHelper.clamp(scroll, 0.0f, maxScroll());
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+        if (maxScroll() > 0 && mouseY >= listTop + animOffset && mouseY <= listBottom + animOffset) {
+            scrollTarget = MathHelper.clamp(scrollTarget - (float) vertical * LIST_ROW_H, 0.0f, maxScroll());
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && hoveredRow >= 0) {
+            HitboxConfig cfg = HitboxConfig.get();
+            if (hoveredRow < cfg.ignoredPlayers.size()) {
+                String name = cfg.ignoredPlayers.get(hoveredRow);
+                if (hoveredRemove) {
+                    cfg.removeIgnored(name);
+                    rowHover = new float[cfg.ignoredPlayers.size()];
+                    clampScroll();
+                } else {
+                    ignoreField.setText(name);
+                    setFocused(ignoreField);
+                    ignoreField.setFocused(true);
+                }
+                click();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode != GLFW.GLFW_KEY_ESCAPE
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && ignoreField.isFocused()) {
+            addIgnored();
+            click();
+            return true;
+        }
+        if (keyCode != GLFW.GLFW_KEY_ESCAPE && !ignoreField.isFocused()
                 && HitboxClient.openMenuKey() != null
                 && HitboxClient.openMenuKey().matchesKey(keyCode, scanCode)) {
             close();
