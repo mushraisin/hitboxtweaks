@@ -10,7 +10,12 @@
   "screen.hitboxtweaks.result": "Хітбокс: %s × %s блоків",
   "screen.hitboxtweaks.teammates": "Не чіпати союзників",
   "screen.hitboxtweaks.reset": "Скинути",
-  "screen.hitboxtweaks.stealth": "Вимкнути й сховати",
   "screen.hitboxtweaks.no_player": "Модель недоступна",
-  "screen.hitboxtweaks.credits": "by mushbarry"
+  "screen.hitboxtweaks.credits": "by mushbarry",
+  "screen.hitboxtweaks.kill": "Вимкнути повністю",
+  "screen.hitboxtweaks.add": "Додати",
+  "screen.hitboxtweaks.ignore_title": "Винятки — не чіпати цих гравців (%s)",
+  "screen.hitboxtweaks.ignore_nick": "Нік гравця",
+  "screen.hitboxtweaks.ignore_hint": "Введи нік і натисни Enter",
+  "screen.hitboxtweaks.ignore_empty": "Винятків немає"
 }

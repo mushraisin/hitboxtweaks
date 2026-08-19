@@ -8,6 +8,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Конфіг мода. Файл: config/hitboxtweaks.json
@@ -26,19 +31,18 @@ public class HitboxConfig {
     private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("hitboxtweaks.json");
     private static HitboxConfig INSTANCE;
 
-    /** Головний вимикач: false — мод не змінює нічого взагалі. */
+    /** Головний вимикач. */
     public boolean enabled = true;
-    /** Множник ширини хітбокса інших гравців. */
+    /** Множник ширини коробки прицілювання. */
     public float widthScale = 1.0f;
-    /** Множник висоти хітбокса інших гравців. */
+    /** Множник висоти коробки прицілювання. */
     public float heightScale = 1.0f;
-    /** Не чіпати гравців у своїй команді (за кольором скорборда). */
+    /** Не чіпати гравців зі своєї команди. */
     public boolean ignoreTeammates = false;
-    /**
-     * Прихований режим: функціонал вимкнено, клавіша прибрана з «Управління».
-     * Повернути можна командою /hitbox.
-     */
-    public boolean stealth = false;
+    /** Ніки, яких мод не чіпає. */
+    public List<String> ignoredPlayers = new ArrayList<>();
+
+    private transient Set<String> ignoredLower;
 
     public static HitboxConfig get() {
         if (INSTANCE == null) {
@@ -67,6 +71,9 @@ public class HitboxConfig {
     private void sanitize() {
         widthScale = clamp(widthScale, MIN_SCALE, MAX_WIDTH_SCALE);
         heightScale = clamp(heightScale, MIN_SCALE, MAX_HEIGHT_SCALE);
+        if (ignoredPlayers == null) ignoredPlayers = new ArrayList<>();
+        ignoredPlayers.removeIf(p -> p == null || p.isBlank());
+        ignoredLower = null;
     }
 
     private static float clamp(float v, float min, float max) {
@@ -84,9 +91,47 @@ public class HitboxConfig {
         }
     }
 
-    /** Чи змінює мод хітбокси прямо зараз. */
+    /** Чи змінює мод щось прямо зараз. */
     public boolean isActive() {
-        return enabled && !stealth && (widthScale != 1.0f || heightScale != 1.0f);
+        return enabled
+                && !HitboxClient.isKilled()
+                && (widthScale != 1.0f || heightScale != 1.0f);
+    }
+
+    // ------------------------------------------------------------ винятки
+
+    private Set<String> ignoredLower() {
+        if (ignoredLower == null) {
+            Set<String> set = new HashSet<>(Math.max(4, ignoredPlayers.size() * 2));
+            for (String p : ignoredPlayers) {
+                if (p != null && !p.isBlank()) set.add(p.trim().toLowerCase(Locale.ROOT));
+            }
+            ignoredLower = set;
+        }
+        return ignoredLower;
+    }
+
+    public boolean isIgnored(String name) {
+        return name != null && ignoredLower().contains(name.trim().toLowerCase(Locale.ROOT));
+    }
+
+    public boolean addIgnored(String name) {
+        if (name == null) return false;
+        String trimmed = name.trim();
+        if (trimmed.isEmpty() || isIgnored(trimmed)) return false;
+        ignoredPlayers.add(trimmed);
+        ignoredLower = null;
+        save();
+        return true;
+    }
+
+    public boolean removeIgnored(String name) {
+        boolean removed = ignoredPlayers.removeIf(p -> p.equalsIgnoreCase(name.trim()));
+        if (removed) {
+            ignoredLower = null;
+            save();
+        }
+        return removed;
     }
 
     public float resultWidth() {
