@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "hitboxtweaks",
+  "version": "${version}",
+  "name": "HitboxTweaks",
+  "description": "Klientskyi mod dlia redahuvannia rozmiru khitboksiv hravtsiv z pereghliadom u meniu.",
+  "authors": ["mushbarry"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.hitboxtweaks.HitboxClient"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "hitboxtweaks.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "~1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "hidden": true
+    }
+  }
+}

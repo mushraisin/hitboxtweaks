@@ -1,0 +1,16 @@
+{
+  "key.categories.hitboxtweaks": "HitboxTweaks",
+  "key.hitboxtweaks.open_menu": "Open hitbox settings",
+  "screen.hitboxtweaks.title": "HitboxTweaks",
+  "screen.hitboxtweaks.toggle": "Enable HitboxTweaks",
+  "screen.hitboxtweaks.on": "Active",
+  "screen.hitboxtweaks.off": "Disabled",
+  "screen.hitboxtweaks.width": "Width x%s",
+  "screen.hitboxtweaks.height": "Height x%s",
+  "screen.hitboxtweaks.result": "Hitbox: %s x %s blocks",
+  "screen.hitboxtweaks.teammates": "Skip teammates",
+  "screen.hitboxtweaks.reset": "Reset",
+  "screen.hitboxtweaks.stealth": "Disable and hide",
+  "screen.hitboxtweaks.no_player": "No model available",
+  "screen.hitboxtweaks.credits": "by mushbarry"
+}

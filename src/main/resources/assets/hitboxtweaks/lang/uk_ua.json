@@ -1,0 +1,16 @@
+{
+  "key.categories.hitboxtweaks": "HitboxTweaks",
+  "key.hitboxtweaks.open_menu": "Відкрити налаштування хітбоксів",
+  "screen.hitboxtweaks.title": "HitboxTweaks",
+  "screen.hitboxtweaks.toggle": "Увімкнути HitboxTweaks",
+  "screen.hitboxtweaks.on": "Активний",
+  "screen.hitboxtweaks.off": "Вимкнений",
+  "screen.hitboxtweaks.width": "Ширина ×%s",
+  "screen.hitboxtweaks.height": "Висота ×%s",
+  "screen.hitboxtweaks.result": "Хітбокс: %s × %s блоків",
+  "screen.hitboxtweaks.teammates": "Не чіпати союзників",
+  "screen.hitboxtweaks.reset": "Скинути",
+  "screen.hitboxtweaks.stealth": "Вимкнути й сховати",
+  "screen.hitboxtweaks.no_player": "Модель недоступна",
+  "screen.hitboxtweaks.credits": "by mushbarry"
+}
